@@ -1,0 +1,199 @@
+# Import pandas library
+import pandas as pd
+
+# Import StandardScaler from sklearn
+from sklearn.preprocessing import StandardScaler
+
+# Import RandomForestRegressor 
+from sklearn.ensemble import RandomForestRegressor
+
+# Import train_test_split to divide the dataset into training and testing data 
+from sklearn.model_selection import train_test_split
+
+# Import performance metrics 
+from sklearn.metrics import r2_score, mean_absolute_percentage_error, mean_absolute_error
+
+# Import cross-validation technique
+from sklearn.model_selection import KFold, cross_val_score
+
+# Import GridSearchCV
+from sklearn.model_selection import GridSearchCV
+
+# Load dataset
+df = pd.read_csv("mortgage_loan_dataset.csv")
+
+# Removes hidden spaces from text fields 
+df = df.apply(lambda x: x.str.strip() if x.dtype == "object" else x)
+
+# Convert categorical variables to numeric
+df["Gender"] = df["Gender"].replace({"Male": 1, "Female": 0})
+df["Married"] = df["Married"].replace({"Yes": 1, "No": 0})
+
+df["Education"] = df["Education"].replace({
+    "High School": 0,
+    "Bachelor's": 1,
+    "Master's": 2,
+    "PhD": 3
+})
+
+df["Job"] = df["Job"].replace({
+    "Software Engineer": 0,
+    "Doctor": 1,
+    "Teacher": 2,
+    "Lawyer": 3,
+    "Accountant": 4,
+    "Business Owner": 5,
+    "Retired": 6,
+    "Freelancer": 7,
+    "Banker": 8,
+    "Engineer": 9,
+    "Nurse": 10,
+    "Sales Manager": 11
+})
+
+df["Area"] = df["Area"].replace({
+    "Urban": 0,
+    "Suburban": 1,
+    "Rural": 2
+})
+
+# Force numeric types
+cols_to_convert = ["Gender", "Married", "Education", "Job", "Area"]
+df[cols_to_convert] = df[cols_to_convert].apply(pd.to_numeric)
+
+# Check for null/missing data 
+def missing_values_count(df):
+    total_missing = df.isnull().sum().sum()
+    if total_missing > 0:
+        return total_missing
+    else:
+        return "0"
+
+print("# of missing values:", missing_values_count(df) + "\n")
+numeric_cols = [
+    "Gender",
+    "Married",
+]
+
+# Handle missing values 
+df = df.fillna(df.median(numeric_only=True))
+
+# Feature Scaling with sklearn
+numeric_cols = [
+    "Age",
+    "Employment Years",
+    "Annual Income (USD)",
+    "Interest Rate",
+    "Down Payment (USD)",
+    "Credit Score",
+    "Existing Monthly Debt (USD)",
+    "Loans Repaid",
+    "Max Loan Amount (USD)"
+]
+
+scaler = StandardScaler()
+df[numeric_cols] = scaler.fit_transform(df[numeric_cols])
+
+# Save preprocessed dataset to CSV file 
+df.to_csv("preprocessed_mortgage_loan_dataset.csv", index=False)
+
+# Show full dataset preview
+#pd.set_option("display.max_columns", None)
+#print(df.head())
+
+# Check structure 
+#print(df.info())
+
+# _____________________Random Forest Regression Model_____________________
+
+random_forest_model = RandomForestRegressor(
+    random_state=3000
+)
+
+# Separate the input features from the target variable
+# X contains all columns and removes "Max Loan Amount (USD)"
+
+X = df.drop("Max Loan Amount (USD)", axis=1)
+
+# y contains the target variable that the model will predict
+y = df["Max Loan Amount (USD)"]
+
+# Split the dataset into training and testing sets
+# 80% of the data will be used for training
+# 20% of the data will be used for testing
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2
+)
+
+# Train the model
+random_forest_model.fit(X_train, y_train)
+
+# Make predictions
+rf_predictions = random_forest_model.predict(X_test)
+
+r2 = r2_score(y_test, y_pred=rf_predictions)
+mape = mean_absolute_percentage_error(y_test, y_pred=rf_predictions)
+mae = mean_absolute_error(y_test, y_pred=rf_predictions)
+
+print("Random Forest Model:")
+print("R²:", r2)
+print("MAPE:", mape)
+print("MAE:", mae)
+
+# Create the model
+
+model = RandomForestRegressor(random_state=3000)
+
+# Define K-Fold strategy
+kf = KFold(n_splits=5, shuffle=True, random_state=3000)
+
+# Run cross-validation using R² as the metric
+cv_scores = cross_val_score(model, X, y, cv=kf, scoring="r2")
+
+# Print results
+print("\nCross-validation R² scores:", cv_scores)
+print("Average R² score:", cv_scores.mean())
+print("Standard deviation:", cv_scores.std())
+
+# Define hyperparameter grid
+
+param_grid = {
+    "n_estimators": [100, 200, 300],
+    "max_depth": [10, 20, None],
+    "min_samples_split": [2, 5, 10]
+}
+
+# Create the GridSearchCV object
+grid_search = GridSearchCV(
+    estimator=random_forest_model,
+    param_grid=param_grid,
+    cv=5,
+    scoring="r2",
+    n_jobs=-1
+)
+
+# Run the search
+grid_search.fit(X_train, y_train)
+
+# Display best results
+print("Best Parameters:", grid_search.best_params_)
+print("Best Cross-Validation Score:", grid_search.best_score_)
+
+# Get the optimized model
+best_model = grid_search.best_estimator_
+
+# Make predictions using the optimized model
+optimized_predictions = best_model.predict(X_test)
+
+# Calculate optimized metrics
+optimized_r2 = r2_score(y_test, optimized_predictions)
+optimized_mape = mean_absolute_percentage_error(y_test, optimized_predictions)
+optimized_mae = mean_absolute_error(y_test, optimized_predictions)
+
+# Display optimized model metrics
+print("\nOptimized Random Forest Model:")
+print("Optimized R²:", optimized_r2)
+print("Optimized MAPE:", optimized_mape)
+print("Optimized MAE:", optimized_mae)
